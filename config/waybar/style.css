@@ -71,15 +71,22 @@ tooltip label { color: @fg; }
 }
 
 /* módulos: etiqueta chiquita arriba, valor abajo */
-#network, #pulseaudio, #cpu, #memory, #battery, #power-profiles-daemon {
+#custom-teclado, #network, #custom-bt, #custom-cel, #pulseaudio, #cpu, #custom-gpu, #memory, #battery, #custom-modo, #custom-fan {
   padding: 0 9px;
   font-size: 11px;
 }
 #battery.warning:not(.charging) { color: @yellow; }
 #battery.critical:not(.charging) { color: @warn; }
 #battery.charging { color: @green; }
-#power-profiles-daemon.performance { color: @accent; }
-#power-profiles-daemon.power-saver { color: @green; }
+/* CEL: verde mientras carga, rojo con poca batería */
+#custom-cel.cargando { color: @green; }
+#custom-cel.bajo { color: @warn; }
+/* FAN: rosa al máximo, verde en silencio */
+#custom-gpu.rtx { color: @green; }
+#custom-fan.max { color: @accent; }
+#custom-fan.silencio { color: @green; }
+#custom-modo.performance { color: @accent; }
+#custom-modo.power-saver { color: @green; }
 #pulseaudio.muted, #network.disconnected { color: @warn; }
 
 #tray { padding: 0 10px; }

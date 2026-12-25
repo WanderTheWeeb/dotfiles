@@ -23,6 +23,10 @@
 | Launcher | rofi / fuzzel | `config/rofi/`, `config/fuzzel/` |
 | Editor | Neovim (LazyVim) | `config/nvim/` |
 | Discord | Vencord (Vesktop) quickCss | `config/vesktop/settings/quickCss.css` |
+| Discord inactivo | según toda la compu (opcional: ciérralo y corre `instalar`) | `config/code4u/discord/` |
+| Sonido | clic derecho en VOL: volumen, silencio y salida de cada app | `config/code4u/audio/` |
+| Teclas especiales | OMEN, Copilot, calculadora… y F1–F12 al revés | `config/code4u/teclas/` (Ajustes → Teclas especiales) |
+| Puntero | estilo, tamaño, figuras propias y «agrandar al agitarlo» | `config/code4u/puntero/` (Ajustes → Puntero) |
 | Apps GTK / Qt | adw-gtk3-dark + colores CODE4U · qt6ct Fusion | `config/gtk-*/`, `config/qt6ct/` |
 | Extras | sonidos, OSD de volumen/brillo, capturas, portapapeles | `config/code4u/` |
 
@@ -49,6 +53,18 @@ cd ~/dotfiles
 
 Como todo queda enlazado, lo que edites en `~/.config` ya está en el repo: `git add -A && git commit`.
 
+### Actualizar
+
+```bash
+cd ~/dotfiles
+git pull
+./install.sh --packages   # enlaza lo nuevo e instala los paquetes que falten
+```
+
+Después **cierra sesión y vuelve a entrar**: los paneles de la barra y los avisos arrancan con la sesión.
+En laptops agrega `--system` (pide sudo): permite elegir qué pasa al cerrar la tapa (Ajustes → Energía) y, en HP o
+con NVIDIA, da los permisos de `hardware/README.md`.
+
 ## Atajos
 
 | Tecla | Acción |
@@ -56,7 +72,10 @@ Como todo queda enlazado, lo que edites en `~/.config` ya está en el repo: `git
 | `SUPER + T` / `SUPER + RETURN` | terminal |
 | `SUPER + SHIFT + RETURN` | terminal con zellij (sesión `code4u`) |
 | `SUPER + Q` | cerrar ventana |
-| `SUPER` (soltar) | navegador de archivos (rofi) |
+| `SUPER` (soltar) / `SUPER + R` | buscar y abrir apps |
+| `SUPER + Espacio` | teclado español ↔ inglés (antes abría las apps) |
+| `SUPER + I` | Ajustes |
+| `SUPER + TAB` | siguiente ventana del escritorio |
 | `SUPER + SHIFT + M` | sonidos on/off |
 | `Alt + 1..4` | parada (tab) de zellij |
 | `Alt + h` / `Alt + l` | tab anterior / siguiente |
@@ -68,6 +87,8 @@ Como todo queda enlazado, lo que edites en `~/.config` ya está en el repo: `git
 | `SUPER + .` | emojis (se copian; pegar con `Ctrl + V`) |
 | `SUPER + SHIFT + L` | luz nocturna on/off (sola de 20:00 a 7:00) |
 | clic / clic derecho en la hora de la barra | calendario / alarmas |
+| clic / clic derecho en VOL | barrita de volumen / mezclador por app (clic de la rueda: silenciar) |
+| botones extra (OMEN, Copilot…) y F1–F12 | se configuran en Ajustes → Teclas especiales |
 
 ## Fondo animado
 
@@ -79,7 +100,11 @@ cd ~/.config/code4u/wall
 uv run --with numpy --with pillow python render.py ~/.config/hypr/wall/code4u-loop.mp4
 ~/.config/code4u/wall/start          # recarga el fondo
 ~/.config/code4u/wall/start static   # fondo fijo (ahorra batería)
+~/.config/code4u/wall/pausa          # pausa / reanuda la animación a mano
 ```
+
+El fondo se pausa solo en cada pantalla donde haya una ventana sin transparencia (navegador,
+juego…) y vuelve a moverse al cerrarla o cambiar de escritorio (`wall/pausa vigilar`, en el autostart).
 
 Con `intel-media-driver` (VA-API) consume ~6 % de un núcleo.
 

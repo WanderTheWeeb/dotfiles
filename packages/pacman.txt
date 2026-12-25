@@ -4,6 +4,13 @@ base-devel
 bat
 bluez
 bluez-utils
+bluez-obex
+blueman
+timeshift
+gnome-disk-utility
+kdeconnect
+scrcpy
+zenity
 brightnessctl
 btop
 btrfs-progs
@@ -76,6 +83,7 @@ polkit-gnome
 power-profiles-daemon
 python-gobject
 python-pillow
+7zip
 python-pip
 qt5-wayland
 qt6-wayland
@@ -85,6 +93,7 @@ rofi
 rofimoji
 satty
 slurp
+snapshot
 sof-firmware
 starship
 sudo

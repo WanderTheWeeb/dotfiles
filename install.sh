@@ -52,9 +52,24 @@ for d in "$DOTS"/config/*; do
   esac
 done
 link "$DOTS/home/.zshrc" "$HOME/.zshrc"
+link "$DOTS/home/.zprofile" "$HOME/.zprofile"   # abre Hyprland en tty1 y pide contraseña si se cierra
+link "$DOTS/home/.local/bin/start" "$HOME/.local/bin/start"   # volver al escritorio desde la terminal
+
+say "Extras según tu hardware (hardware/README.md)"
+if command -v vainfo >/dev/null && vainfo >/dev/null 2>&1; then   # video por hardware
+  link "$DOTS/hardware/vaapi/vesktop-flags.conf" "$HOME/.config/vesktop-flags.conf"
+  command -v brave >/dev/null && link "$DOTS/hardware/vaapi/brave-flags.conf" "$HOME/.config/brave-flags.conf"
+fi
 for f in "$DOTS"/home/.local/share/applications/*.desktop; do   # lanzadores (Fondos de pantalla)
   link "$f" "$HOME/.local/share/applications/$(basename "$f")"
 done
+for f in "$DOTS"/home/.local/share/dbus-1/services/*.service; do   # avisos: siempre swaync (no mako)
+  link "$f" "$HOME/.local/share/dbus-1/services/$(basename "$f")"
+done
+for f in "$DOTS"/home/.local/share/nemo/actions/*.nemo_action; do   # clic derecho en Nemo: enviar por Bluetooth / al cel
+  link "$f" "$HOME/.local/share/nemo/actions/$(basename "$f")"
+done
+"$DOTS/config/code4u/thunar-acciones" || true   # lo mismo en Thunar
 
 say "Alarmas y aviso de batería (timers de systemd del usuario)"
 for u in "$DOTS"/config/code4u/systemd/*; do
@@ -84,6 +99,8 @@ if command -v gsettings >/dev/null; then
   gsettings set org.gnome.desktop.interface icon-theme Papirus-code4u
   gsettings set org.gnome.desktop.interface cursor-theme code4u
   gsettings set org.gnome.desktop.interface cursor-size 24
+  # si ya elegiste otro puntero en Ajustes → Puntero, se respeta
+  [ -f "$HOME/.local/state/code4u/puntero" ] && "$DOTS/config/code4u/puntero/puntero" aplicar || true
   gsettings set org.gnome.desktop.interface font-name 'Noto Sans 10'
   gsettings set org.gnome.desktop.interface monospace-font-name 'MartianMono Nerd Font 10'
 fi
@@ -97,10 +114,25 @@ if [ ! -f "$HOME/.config/hypr/wall/code4u-loop.mp4" ] && command -v uv >/dev/nul
 fi
 
 if [ $SYS = 1 ]; then
+  # laptops: systemd ignora la tapa y lo que pasa al cerrarla se elige en Ajustes → Energía (config/code4u/tapa)
+  if [ -d /proc/acpi/button/lid ]; then
+    sudo install -Dm644 "$DOTS/system/logind/50-tapa.conf" /etc/systemd/logind.conf.d/50-tapa.conf
+    sudo systemctl reload systemd-logind
+  fi
+  # laptops HP (hp-wmi): FAN sin sudo
+  if grep -qx hp /sys/class/hwmon/hwmon*/name 2>/dev/null; then
+    sudo install -Dm644 "$DOTS/hardware/hp/91-code4u-fans.rules" /etc/udev/rules.d/91-code4u-fans.rules
+    sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hwmon
+  fi
+  # NVIDIA con Dynamic Boost: nvidia-powerd solo con MODO en MAX (config/code4u/nvidia-boost)
+  if systemctl cat nvidia-powerd.service >/dev/null 2>&1; then
+    sudo install -Dm644 "$DOTS/hardware/nvidia/50-code4u-nvidia-powerd.rules" /etc/polkit-1/rules.d/50-code4u-nvidia-powerd.rules
+    sudo systemctl disable --now nvidia-powerd
+  fi
   say "Sistema (sudo): greetd, servicios, teclado latam"
   sudo install -m644 "$DOTS/system/greetd/config.toml" /etc/greetd/config.toml
   sudo systemctl enable greetd
-  sudo systemctl enable --now fstrim.timer paccache.timer power-profiles-daemon docker
+  sudo systemctl enable --now fstrim.timer paccache.timer power-profiles-daemon docker bluetooth NetworkManager
   sudo usermod -aG docker "$USER"
   sudo localectl set-keymap la-latin1
   sudo localectl set-x11-keymap latam

@@ -44,13 +44,31 @@ hl.monitor({
     scale    = 1,      -- nativo (1.5 y 1.25 se veían gigantes)
 })
 
+-- Hz de cada pantalla: se eligen en Ajustes → Pantalla y se guardan en ~/.local/state/code4u/pantallas
+-- (líneas NOMBRE=1920x1080@60). Sin nada guardado, cada pantalla usa su modo preferido.
+do
+    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
+    local f = io.open(dir .. "/code4u/pantallas", "r")
+    if f then
+        for line in f:lines() do
+            local k, v = line:match("^([%w%-]+)=(%d+x%d+@[%d%.]+)$")
+            if k then hl.monitor({ output = k, mode = v, position = "auto", scale = 1 }) end
+        end
+        f:close()
+    end
+end
+
 -- Al conectar/desconectar un monitor, volver a poner el fondo para que cubra
 -- las pantallas que haya (linux-wallpaperengine no lo hace solo).
 -- Se ignoran los primeros segundos: al arrancar, el fondo lo pone AUTOSTART.
 local fondo_listo, fondo_pendiente = false, 0
-hl.on("hyprland.start", function()
+local function fondo_listo_pronto()
     hl.timer(function() fondo_listo = true end, { timeout = 8000, type = "oneshot" })
-end)
+end
+hl.on("hyprland.start", fondo_listo_pronto)
+-- al recargar la config este archivo se vuelve a leer (fondo_listo regresa a false) y
+-- hyprland.start ya no ocurre: sin esto el fondo dejaba de seguir a los monitores
+hl.on("config.reloaded", fondo_listo_pronto)
 local function refrescar_fondo()
     if not fondo_listo then return end
     fondo_pendiente = fondo_pendiente + 1
@@ -75,13 +93,23 @@ local browser     = "firefox"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function()
-    -- greetd entra solo (autologin): la sesión arranca bloqueada con el boarding pass
-    hl.exec_cmd("pidof hyprlock || hyprlock --immediate-render --no-fade-in")
+    -- la compu entra sola (autologin): la sesión arranca bloqueada con el boarding pass; si no abre, se cierra
+    hl.exec_cmd("~/.config/code4u/bloqueo-inicio")
     hl.exec_cmd("~/.config/code4u/wall/start")   -- fondo animado (mpvpaper) o estático (hyprpaper)
-    hl.exec_cmd("waybar")
-    hl.exec_cmd("command -v swaync >/dev/null && swaync || mako")   -- avisos tipo boleto
+    hl.exec_cmd("~/.config/code4u/wall/pausa vigilar")   -- detiene el fondo detrás de ventanas sin transparencia
+    hl.exec_cmd("~/.config/code4u/barra/tamano arrancar")   -- waybar con el tamaño de Ajustes → Apariencia
+    hl.exec_cmd("~/.config/code4u/avisos arrancar")   -- avisos tipo boleto
     hl.exec_cmd("hypridle")
-    hl.exec_cmd("hyprsunset")   -- luz nocturna automática (~/.config/hypr/hyprsunset.conf)
+    hl.exec_cmd("~/.config/code4u/luz arrancar")   -- luz nocturna: horario en ~/.config/hypr/hyprsunset.conf, o apagada (Ajustes → Pantalla)
+    -- paneles de la barra cargados en segundo plano para que abran al instante (~60 MB cada uno, 0 % CPU en reposo)
+    hl.exec_cmd("~/.config/code4u/reloj/reloj servicio")   -- calendario y alarmas
+    hl.exec_cmd("~/.config/code4u/red/red servicio")       -- red
+    hl.exec_cmd("~/.config/code4u/bt/bt servicio")         -- Bluetooth (también acepta emparejamientos y archivos)
+    hl.exec_cmd("kdeconnectd")                             -- KDE Connect: notificaciones, archivos y batería del cel
+    hl.exec_cmd("~/.config/code4u/audio/audio servicio")   -- mezclador (clic derecho en VOL)
+    hl.exec_cmd("~/.config/code4u/cel/cel servicio")       -- panel CEL
+    hl.exec_cmd("~/.config/code4u/puntero/puntero vigilar")   -- agranda el puntero al agitarlo (Ajustes → Puntero)
+    hl.exec_cmd("~/.config/code4u/nvidia-boost")           -- NVIDIA: Dynamic Boost solo con MODO en MAX (sin NVIDIA no hace nada)
     hl.exec_cmd("udiskie --automount --notify --tray")   -- monta USBs solito
     hl.exec_cmd("~/.config/code4u/sfx/usbwatch")
     hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type text --watch cliphist store")
@@ -92,13 +120,52 @@ end)
 -- Sonidos ligados a eventos
 hl.on("workspace.active", function() hl.exec_cmd(sfx .. " ws") end)
 
+-- Steam abre primero una ventanita de carga y luego la principal. Hyprland solo
+-- recuerda el escritorio de la primera; esto manda las siguientes ahí mismo, aunque ya te
+-- hayas cambiado de escritorio. Pasados 3 minutos, las ventanas nuevas abren donde estés.
+local APPS_CON_CARGA = { steam = true }
+local origenes = {}
+hl.on("window.open", function(w)
+    if not w or not w.pid or w.pid <= 0 or not w.workspace then return end
+    local f = io.open("/proc/" .. w.pid .. "/environ", "rb")
+    local entorno = f and f:read("a") or ""
+    if f then f:close() end
+    -- mismo lanzamiento = misma ficha de Hyprland (o mismo proceso, si la app la borró)
+    local clave = entorno:match("HL_INITIAL_WORKSPACE_TOKEN=([%w%-]+)") or ("pid" .. w.pid)
+    local ahora = os.time()
+    for k, o in pairs(origenes) do
+        if ahora - o.hora > 180 then origenes[k] = nil end
+    end
+    local o = origenes[clave]
+    if not o then
+        origenes[clave] = { id = w.workspace.id, hora = ahora }
+    elseif APPS_CON_CARGA[(w.class or ""):lower()] and o.id > 0 and w.workspace.id ~= o.id then
+        hl.dispatch(hl.dsp.window.move({ workspace = o.id, window = "address:" .. w.address, follow = false }))
+    end
+end)
+
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
 -------------------------------
-hl.env("XCURSOR_THEME", "code4u")
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_THEME", "code4u")
-hl.env("HYPRCURSOR_SIZE", "24")
+-- Puntero del mouse: se elige en Ajustes → Puntero y se guarda en ~/.local/state/code4u/puntero
+do
+    local P = { efectivo = "code4u", tamano = "24" }
+    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
+    local f = io.open(dir .. "/code4u/puntero", "r")
+    if f then
+        for line in f:lines() do
+            local k, v = line:match("^(%w+)=(.+)$")
+            if k then P[k] = v end
+        end
+        f:close()
+    end
+    hl.env("XCURSOR_THEME", P.efectivo)
+    hl.env("XCURSOR_SIZE", P.tamano)
+    hl.env("HYPRCURSOR_THEME", P.efectivo)
+    hl.env("HYPRCURSOR_SIZE", P.tamano)
+end
+-- gsettings lo escribe `puntero aplicar`; así, al agrandarlo no se avisa a todas las apps
+hl.config({ cursor = { sync_gsettings_theme = false } })
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("GTK_THEME", "adw-gtk3-dark")
 hl.env("ADW_DEBUG_COLOR_SCHEME", "prefer-dark")   -- libadwaita en oscuro sin portal
@@ -182,16 +249,42 @@ hl.config({
 ---------------
 ---- INPUT ----
 ---------------
+-- Teclado, mouse y touchpad: se cambian desde la app Ajustes (~/.config/code4u/ajustes/ajustes),
+-- que los guarda en ~/.local/state/code4u/entrada (clave=valor). Aquí van los valores por defecto.
+local E = {
+    repeat_delay = 250,   -- ms antes de empezar a repetir (default 600, se sentía lento)
+    repeat_rate  = 40,    -- repeticiones por segundo (default 25)
+    sensitivity  = 0,     -- velocidad del mouse, -1 a 1
+    natural_scroll = true,   -- touchpad: deslizar como en el celular
+    tap_to_click   = true,   -- touchpad: tocar = clic
+    disable_while_typing = true,
+}
+do
+    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
+    local f = io.open(dir .. "/code4u/entrada", "r")
+    if f then
+        for line in f:lines() do
+            local k, v = line:match("^([%w_]+)=(.*)$")
+            if k and E[k] ~= nil then
+                if type(E[k]) == "boolean" then E[k] = (v == "true") else E[k] = tonumber(v) or E[k] end
+            end
+        end
+        f:close()
+    end
+end
+
 hl.config({
     input = {
-        kb_layout    = "latam",
+        kb_layout    = "latam,us",   -- SUPER + Espacio cambia entre español (con ñ) e inglés
         kb_options   = "",
-        repeat_delay = 250,   -- ms antes de empezar a repetir (default 600, se sentía lento)
-        repeat_rate  = 40,    -- repeticiones por segundo (default 25)
+        repeat_delay = E.repeat_delay,
+        repeat_rate  = E.repeat_rate,
         follow_mouse = 1,
-        sensitivity  = 0,
+        sensitivity  = E.sensitivity,
         touchpad = {
-            natural_scroll = true,
+            natural_scroll       = E.natural_scroll,
+            tap_to_click         = E.tap_to_click,
+            disable_while_typing = E.disable_while_typing,
         },
     },
 })
@@ -212,10 +305,11 @@ hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("command -v hyprshutdown >/dev/n
 hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + B",      hl.dsp.exec_cmd(browser))
 hl.bind(mainMod .. " + V",      hl.dsp.exec_cmd("~/.config/code4u/clip"))          -- historial del portapapeles
+hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("~/.config/code4u/ajustes/ajustes"))   -- app de Ajustes
 hl.bind(mainMod .. " + CTRL + W", hl.dsp.exec_cmd("~/.config/code4u/wall/pick"))     -- selector de fondos (también como app "Fondos de pantalla")
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))  -- ventana flotante
 hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen())
-hl.bind(mainMod .. " + SPACE",  hl.dsp.exec_cmd(sfx .. " launch & " .. menu))     -- pantalla de andenes
+hl.bind(mainMod .. " + SPACE",  hl.dsp.exec_cmd("~/.config/code4u/teclado/teclado cambiar"))   -- idioma del teclado: español ↔ inglés; las apps se abren tocando SUPER
 hl.bind(mainMod .. " + R",      hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("pidof hyprlock || (" .. sfx .. " lock & hyprlock)")) -- boleto
 
@@ -225,8 +319,8 @@ hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("pkill -x rofi || (" .. sfx .. " laun
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("~/.config/code4u/sfx/toggle"))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
-hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("pkill waybar; waybar"))
-hl.bind(mainMod .. " + N",      hl.dsp.exec_cmd("swaync-client -t -sw"))   -- centro de avisos
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.config/code4u/barra/tamano arrancar"))
+hl.bind(mainMod .. " + N",      hl.dsp.exec_cmd("~/.config/code4u/solo_uno.py; swaync-client -t -sw"))   -- centro de avisos
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d -sw"))  -- no molestar
 
 -- Capturas (~/.config/code4u/shot): guardan en ~/Imágenes/Capturas + portapapeles
@@ -244,12 +338,24 @@ hl.bind(mainMod .. " + SHIFT + C",   hl.dsp.exec_cmd("~/.config/code4u/color")) 
 hl.bind(mainMod .. " + period",      hl.dsp.exec_cmd("~/.config/code4u/emoji"))         -- emojis, como en Windows
 hl.bind(mainMod .. " + SHIFT + L",   hl.dsp.exec_cmd("~/.config/code4u/luz"))           -- luz nocturna
 hl.bind("XF86Calculator",            hl.dsp.exec_cmd("gnome-calculator"))
+hl.bind("switch:on:Lid Switch",      hl.dsp.exec_cmd("~/.config/code4u/tapa cerrada"), { locked = true })   -- al cerrar la tapa (Ajustes → Energía)
 
 -- Foco con flechas
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
+
+-- Mover la ventana activa; en la orilla brinca a la otra pantalla
+for _, dir in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(mainMod .. " + SHIFT + " .. dir, hl.dsp.window.move({ direction = dir }))
+end
+
+-- SUPER + TAB: pasar a la siguiente ventana del escritorio (y ponerla al frente)
+hl.bind(mainMod .. " + TAB", function()
+    hl.dispatch(hl.dsp.window.cycle_next())
+    hl.dispatch(hl.dsp.window.bring_to_top())
+end)
 
 -- Paradas (workspaces) 1-10
 for i = 1, 10 do
@@ -268,16 +374,68 @@ hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- Teclas multimedia
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("~/.config/code4u/osd vol up"), { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("~/.config/code4u/osd vol down"),      { locked = true, repeating = true })
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("~/.config/code4u/osd vol mute"),     { locked = true, repeating = true })
-hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("~/.config/code4u/osd mic mute"),   { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("~/.config/code4u/osd bri up"),                  { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("~/.config/code4u/osd bri down"),                  { locked = true, repeating = true })
-hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
+local MULTI = {
+    XF86AudioRaiseVolume  = { "~/.config/code4u/osd vol up",   true },   -- true = se repite al dejarla presionada
+    XF86AudioLowerVolume  = { "~/.config/code4u/osd vol down", true },
+    XF86AudioMute         = { "~/.config/code4u/osd vol mute", false },
+    XF86AudioMicMute      = { "~/.config/code4u/osd mic mute", false },
+    XF86MonBrightnessUp   = { "~/.config/code4u/osd bri up",   true },
+    XF86MonBrightnessDown = { "~/.config/code4u/osd bri down", true },
+    XF86AudioNext  = { "playerctl next",       false },
+    XF86AudioPause = { "playerctl play-pause", false },
+    XF86AudioPlay  = { "playerctl play-pause", false },
+    XF86AudioPrev  = { "playerctl previous",   false },
+}
+
+-- Ajustes → Teclas especiales (~/.local/state/code4u/teclas; el formato está en code4u/teclas/teclas)
+do
+    local propias, pares, invertir = {}, {}, false
+    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
+    local f = io.open(dir .. "/code4u/teclas", "r")
+    if f then
+        for line in f:lines() do
+            local c = {}
+            for campo in (line .. "\t"):gmatch("([^\t]*)\t") do c[#c + 1] = campo end
+            if c[1] == "tecla" and c[2] and c[2] ~= "" then propias[c[2]] = c[3] or ""
+            elseif c[1] == "fn" then invertir = (c[2] == "invertir")
+            elseif c[1] == "par" and c[2] and c[3] then pares[c[2]] = c[3] end
+        end
+        f:close()
+    end
+
+    -- modo Fn al revés: F6 hace lo multimedia y Fn+F6 manda F6. Solo sin SHIFT/CTRL/ALT/SUPER (ALT+F4 sigue igual).
+    -- En una laptop solo cambia su teclado; uno externo se queda como viene.
+    local internos = { "at-translated-set-2-keyboard", "hp-wmi-hotkeys", "video-bus", "video-bus-1",
+                       "asus-wmi-hotkeys", "ideapad-extra-buttons", "thinkpad-extra-buttons", "acer-wmi-hotkeys",
+                       "dell-wmi-hotkeys", "intel-hid-events" }
+    local laptop = false
+    local bat = io.open("/sys/class/power_supply/BAT0/capacity") or io.open("/sys/class/power_supply/BAT1/capacity")
+    if bat then laptop = true; bat:close() end
+    local function solo(dentro) return laptop and { inclusive = dentro, list = internos } or nil end
+
+    local volteadas = {}
+    if invertir then
+        for tecla, multi in pairs(pares) do
+            local m = MULTI[multi]
+            if m and not propias[multi] and not propias[tecla] then
+                volteadas[multi] = true
+                hl.bind(tecla, hl.dsp.exec_cmd(m[1]), { locked = true, repeating = m[2], device = solo(true) })
+                hl.bind(multi, hl.dsp.send_shortcut({ mods = "", key = tecla, window = "activewindow" }),
+                        { repeating = true, device = solo(true) })
+            end
+        end
+    end
+    for tecla, m in pairs(MULTI) do
+        if not propias[tecla] and (laptop or not volteadas[tecla]) then
+            hl.bind(tecla, hl.dsp.exec_cmd(m[1]),
+                    { locked = true, repeating = m[2], device = volteadas[tecla] and solo(false) or nil })
+        end
+    end
+    for combo, orden in pairs(propias) do
+        pcall(hl.unbind, combo)   -- lo que tú elegiste gana
+        hl.bind(combo, orden ~= "" and hl.dsp.exec_cmd(orden) or hl.dsp.no_op())   -- vacío = no hace nada
+    end
+end
 
 --------------------------------
 ---- WINDOWS AND WORKSPACES ----
@@ -296,6 +454,14 @@ hl.window_rule({
 
 -- Ventanitas utilitarias flotando al centro
 hl.window_rule({
+    name  = "ajustes",
+    match = { class = "^(org.code4u.ajustes)$" },
+    float = true,
+    center = true,
+    size  = "1000 700",
+})
+
+hl.window_rule({
     name  = "float-utils",
     match = { class = "^(pavucontrol|org.pulseaudio.pavucontrol|nm-connection-editor|blueman-manager)$" },
     float = true,
@@ -309,7 +475,9 @@ hl.layer_rule({ name = "nl-notifs",   match = { namespace = "^notifications$" },
 hl.layer_rule({ name = "nl-swaync",   match = { namespace = "^swaync-control-center$" }, animation = "slide right" })
 -- slurp (selección de capturas): sin animación al cerrar, si no el borde magenta sale en la foto
 hl.layer_rule({ name = "nl-slurp",    match = { namespace = "^selection$" },     no_anim = true })
+hl.layer_rule({ name = "nl-captura",  match = { namespace = "^code4u-captura$" }, no_anim = true })   -- capturas: la pausa aparece de golpe
 hl.layer_rule({ name = "nl-bar",      match = { namespace = "^waybar$" },        animation = "slide top" })
+hl.layer_rule({ name = "nl-paneles",  match = { namespace = "^code4u-(reloj|red|bt|cel|audio)$" }, animation = "slide top" }) -- calendario, alarmas, red, Bluetooth, CEL y mezclador bajan desde la barra
 
 -- Discord (Vesktop) vive en la parada 03 · CHAT
 hl.window_rule({

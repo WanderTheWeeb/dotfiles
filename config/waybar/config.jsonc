@@ -6,7 +6,7 @@
   "spacing": 0,
   "modules-left": ["custom/brand", "hyprland/workspaces", "mpris", "custom/cava"],
   "modules-center": ["custom/dep"],
-  "modules-right": ["tray", "network", "group/audio", "group/light", "cpu", "memory", "battery", "power-profiles-daemon", "custom/notif", "custom/power"],
+  "modules-right": ["tray", "custom/teclado", "network", "custom/bt", "custom/cel", "group/audio", "group/light", "cpu", "custom/gpu", "memory", "battery", "custom/modo", "custom/fan", "custom/notif", "custom/power"],
 
   "custom/brand": {
     "format": "CODE4U",
@@ -57,6 +57,7 @@
     "exec": "~/.config/waybar/scripts/dep.sh",
     "return-type": "json",
     "interval": 10,
+    "signal": 9,   // cambia al instante al elegir 12 o 24 h
     "on-click": "~/.config/code4u/reloj/reloj calendario",
     "on-click-right": "~/.config/code4u/reloj/reloj alarmas"
   },
@@ -68,12 +69,46 @@
     "format-disconnected": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>NET</span>\nSIN SEÑAL",
     "tooltip-format": "{essid} · {signalStrength}%\n{ifname} · {ipaddr}\n↓ {bandwidthDownBytes}  ↑ {bandwidthUpBytes}",
     "justify": "right",
-    "on-click": "kitty -e nmtui"
+    "on-click": "~/.config/code4u/red/red",
+    "on-click-right": "kitty -e nmtui"
+  },
+
+  "custom/teclado": {
+    "exec": "~/.config/code4u/teclado/teclado",
+    "return-type": "json",
+    "interval": 30,   // el cambio con SUPER + Espacio llega al instante (señal 11)
+    "signal": 11,
+    "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>TEC</span>\n{}",
+    "justify": "right",
+    "on-click": "~/.config/code4u/teclado/teclado cambiar"
+  },
+
+  "custom/bt": {
+    "exec": "~/.config/code4u/bt/bt barra",
+    "return-type": "json",
+    "interval": 30,   // conectar/desconectar desde el panel la actualiza al instante (señal 10)
+    "signal": 10,                // se refresca al conectar/desconectar desde el panel (pkill -RTMIN+10 waybar)
+    "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>BT</span>\n{}",
+    "justify": "right",
+    "on-click": "~/.config/code4u/bt/bt",
+    "on-click-right": "~/.config/code4u/bt/bt avanzado"
+  },
+
+  "custom/cel": {
+    "exec": "~/.config/code4u/cel/cel barra",
+    "return-type": "json",
+    "interval": 30,
+    "signal": 12,                // se refresca desde el panel (pkill -RTMIN+12 waybar)
+    "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>CEL</span>\n{}",
+    "justify": "right",
+    "on-click": "~/.config/code4u/cel/cel",
+    "on-click-right": "~/.config/code4u/cel/cel pantalla"
   },
 
   "group/audio": {
     "orientation": "horizontal",
-    "drawer": { "transition-duration": 300, "children-class": "drawer-child", "transition-left-to-right": false },
+    // la barrita de volumen sale con clic (no al pasar el mouse)
+    "drawer": { "transition-duration": 300, "children-class": "drawer-child", "transition-left-to-right": false, "click-to-reveal": true },
     "modules": ["pulseaudio", "pulseaudio/slider"]
   },
   "pulseaudio": {
@@ -82,16 +117,16 @@
     "justify": "right",
     "scroll-step": 2,
     "max-volume": 100,
-    "tooltip-format": "{desc} · {volume}%\nclick: mute · der: mezclador · rueda: ±2%",
-    "on-click": "~/.config/code4u/osd vol mute",
-    "on-click-right": "pavucontrol",
-    "on-click-middle": "~/.config/code4u/osd mic mute"
+    "tooltip-format": "{desc} · {volume}%\nclic: barrita de volumen · der: mezclador (cada app y su salida) · clic de la rueda: silenciar · rueda: ±2%",
+    "on-click-right": "~/.config/code4u/audio/audio",   // mezclador: volumen y salida de cada app
+    "on-click-middle": "~/.config/code4u/osd vol mute"
   },
   "pulseaudio/slider": { "min": 0, "max": 100, "orientation": "horizontal" },
 
   "group/light": {
     "orientation": "horizontal",
-    "drawer": { "transition-duration": 300, "children-class": "drawer-child", "transition-left-to-right": false },
+    // la barrita de brillo sale con clic (no al pasar el mouse)
+    "drawer": { "transition-duration": 300, "children-class": "drawer-child", "transition-left-to-right": false, "click-to-reveal": true },
     "modules": ["backlight", "backlight/slider"]
   },
   "backlight": {
@@ -110,6 +145,16 @@
     "on-click": "kitty -e btop"
   },
 
+  // GPU = la que dibuja el escritorio; cambia a RTX mientras la NVIDIA de una laptop está trabajando.
+  // Con gráfica Intel solo aparece mientras trabaja la NVIDIA, si hay
+  "custom/gpu": {
+    "exec": "~/.config/code4u/gpu",
+    "return-type": "json",
+    "interval": 3,
+    "justify": "right",
+    "on-click": "kitty -e btop"
+  },
+
   "memory": {
     "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>MEM</span>\n{used:0.1f}G",
     "justify": "right",
@@ -125,11 +170,22 @@
     "tooltip-format": "{timeTo}"
   },
 
-  "power-profiles-daemon": {
-    "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>MODO</span>\n{icon}",
-    "format-icons": { "default": "BAL", "performance": "MAX", "balanced": "BAL", "power-saver": "ECO" },
-    "tooltip-format": "Perfil: {profile} · clic para cambiar",
-    "justify": "right"
+  "custom/modo": {
+    "exec": "~/.config/code4u/modo escuchar",   // se queda abierto y avisa cada cambio de perfil
+    "return-type": "json",
+    "format": "<span size='7pt' foreground='#aab4f2' letter_spacing='2000'>MODO</span>\n{}",
+    "restart-interval": 5,
+    "justify": "right",
+    "on-click": "~/.config/code4u/modo menu"
+  },
+
+  "custom/fan": {               // solo en laptops HP (hp-wmi); en las demás no aparece
+    "exec": "~/.config/code4u/fan status",
+    "return-type": "json",
+    "interval": 5,
+    "signal": 13,                // se refresca al cambiar con clic (pkill -RTMIN+13 waybar)
+    "justify": "right",
+    "on-click": "~/.config/code4u/fan menu"
   },
 
   "custom/notif": {
@@ -145,7 +201,7 @@
     },
     "tooltip": false,
     "escape": true,
-    "on-click": "swaync-client -t -sw",
+    "on-click": "~/.config/code4u/solo_uno.py; swaync-client -t -sw",
     "on-click-right": "swaync-client -d -sw"
   },
 
